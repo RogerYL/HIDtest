@@ -44,10 +44,11 @@
             this.deviceDataTextBox = new System.Windows.Forms.TextBox();
             this.startReadingButton = new System.Windows.Forms.Button();
             this.deviceDataLabel = new System.Windows.Forms.Label();
-            this.textBox1 = new System.Windows.Forms.TextBox();
+            this.inputTextBox = new System.Windows.Forms.TextBox();
             this.label1 = new System.Windows.Forms.Label();
             this.blockDataTextBox = new System.Windows.Forms.TextBox();
             this.label2 = new System.Windows.Forms.Label();
+            this.blockButton = new System.Windows.Forms.Button();
             this.SuspendLayout();
             // 
             // devicePathLabel
@@ -219,14 +220,14 @@
             this.deviceDataLabel.TabIndex = 11;
             this.deviceDataLabel.Text = "设备输入数据:";
             // 
-            // textBox1
+            // inputTextBox
             // 
-            this.textBox1.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) 
+            this.inputTextBox.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) 
             | System.Windows.Forms.AnchorStyles.Right)));
-            this.textBox1.Location = new System.Drawing.Point(14, 504);
-            this.textBox1.Name = "textBox1";
-            this.textBox1.Size = new System.Drawing.Size(898, 21);
-            this.textBox1.TabIndex = 13;
+            this.inputTextBox.Location = new System.Drawing.Point(14, 504);
+            this.inputTextBox.Name = "inputTextBox";
+            this.inputTextBox.Size = new System.Drawing.Size(898, 21);
+            this.inputTextBox.TabIndex = 13;
             // 
             // label1
             // 
@@ -255,15 +256,26 @@
             this.label2.TabIndex = 16;
             this.label2.Text = "拦截输入:";
             // 
+            // blockButton
+            // 
+            this.blockButton.Location = new System.Drawing.Point(336, 800);
+            this.blockButton.Name = "blockButton";
+            this.blockButton.Size = new System.Drawing.Size(100, 23);
+            this.blockButton.TabIndex = 17;
+            this.blockButton.Text = "拦截";
+            this.blockButton.UseVisualStyleBackColor = true;
+            this.blockButton.Click += new System.EventHandler(this.blockButton_Click);
+            // 
             // MainForm
             // 
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 12F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.ClientSize = new System.Drawing.Size(919, 835);
+            this.Controls.Add(this.blockButton);
             this.Controls.Add(this.label2);
             this.Controls.Add(this.blockDataTextBox);
             this.Controls.Add(this.label1);
-            this.Controls.Add(this.textBox1);
+            this.Controls.Add(this.inputTextBox);
             this.Controls.Add(this.findKeyboardButton);
             this.Controls.Add(this.allDevicesListBox);
             this.Controls.Add(this.allDevicesLabel);
@@ -305,9 +317,10 @@
         private System.Windows.Forms.TextBox deviceDataTextBox;
         private System.Windows.Forms.Button startReadingButton;
         private System.Windows.Forms.Label deviceDataLabel;
-        private System.Windows.Forms.TextBox textBox1;
+        private System.Windows.Forms.TextBox inputTextBox;
         private System.Windows.Forms.Label label1;
         private System.Windows.Forms.TextBox blockDataTextBox;
         private System.Windows.Forms.Label label2;
+        private System.Windows.Forms.Button blockButton;
     }
 }

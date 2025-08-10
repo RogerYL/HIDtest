@@ -107,6 +107,9 @@ namespace HIDTest
         [DllImport("user32.dll")]
         public static extern int ToAscii(uint uVirtKey, uint uScanCode, byte[] lpKeyState, [Out] byte[] lpChar, uint uFlags);
 
+        [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+        public static extern IntPtr SetWindowsHookEx(int idHook, LowLevelKeyboardProc lpfn, IntPtr hMod, uint dwThreadId);
+
         #endregion
 
         #region HID Constants
@@ -133,7 +136,14 @@ namespace HIDTest
         public const int WH_SHELL = 10;
         public const int HSHELL_WINDOWCREATED = 1;
         public const int DBT_DEVTYP_DEVICEINTERFACE = 0x0005;
+        public const int WH_KEYBOARD_LL = 13;
+        public const int WM_KEYDOWN = 0x0100;
+        public const int WM_KEYUP = 0x0101;
+        public const int WM_SYSKEYDOWN = 0x0104;
+        public const int WM_SYSKEYUP = 0x0105;
+        public const int WM_CHAR = 0x0102;
 
+        public delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);
         #endregion
 
         #region Structures

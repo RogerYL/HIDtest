@@ -10,6 +10,7 @@ using System.Windows.Forms;
 using System.Security.Principal;
 using System.Runtime.InteropServices;
 using System.IO;
+using System.Diagnostics;
 
 namespace HIDTest
 {
@@ -19,6 +20,9 @@ namespace HIDTest
         private Timer updateTimer;
         private DeviceDataReader currentDataReader = null;
         private bool isRawInputRegistered = false;
+        private bool isBlockingEnabled = false;
+        private IntPtr hookId = IntPtr.Zero;
+        private WindowsApi.LowLevelKeyboardProc hookProc;
 
         private Dictionary<ushort, string> virtualKeyMap = new Dictionary<ushort, string>
         {
@@ -537,6 +541,15 @@ namespace HIDTest
                 // 处理原始输入消息
                 ProcessRawInput(m.LParam);
             }
+            else if (m.Msg == WindowsApi.WM_CHAR && isBlockingEnabled)
+            {
+                // 如果启用了拦截并且消息发送到inputTextBox，则阻止字符输入
+                if (m.HWnd == inputTextBox.Handle)
+                {
+                    // 不调用base.WndProc(m)来阻止字符显示
+                    return;
+                }
+            }
 
             base.WndProc(ref m);
 
@@ -612,7 +625,6 @@ namespace HIDTest
             }
         }
 
-        // 处理原始键盘数据
         private void ProcessRawKeyboardData(WindowsApi.RAWKEYBOARD keyboard)
         {
             // 添加详细的调试输出
@@ -633,25 +645,98 @@ namespace HIDTest
                 sb.Append($"原始: MakeCode=0x{keyboard.MakeCode:X4}, VKey=0x{keyboard.VKey:X4}, ");
                 sb.Append($"解析: {keyInfo}");
 
-                AppendToDeviceDataTextBox(sb.ToString());
+                // 如果启用了拦截功能，将数据发送到blockDataTextBox
+                if (isBlockingEnabled)
+                {
+                    AppendToBlockDataTextBox(sb.ToString());
+
+                    // 阻止按键传递到其他应用程序（需要更复杂的实现）
+                    // 这里我们只是在UI层面进行重定向显示
+                }
+                else
+                {
+                    // 正常显示到deviceDataTextBox
+                    AppendToDeviceDataTextBox(sb.ToString());
+                }
+
+                // 如果启用了拦截功能，尝试阻止原始按键输入
+                if (isBlockingEnabled)
+                {
+                    // 注意：完全阻止系统级键盘输入需要更复杂的实现
+                    // 这里我们只实现显示层面的重定向
+                }
+            }
+        }
+
+        // 安全地向拦截数据TextBox添加文本
+        private void AppendToBlockDataTextBox(string text)
+        {
+            if (blockDataTextBox.InvokeRequired)
+            {
+                blockDataTextBox.Invoke(new Action<string>(AppendToBlockDataTextBox), text);
+            }
+            else
+            {
+                blockDataTextBox.AppendText(text + Environment.NewLine);
+                // 自动滚动到最后一行
+                blockDataTextBox.SelectionStart = blockDataTextBox.Text.Length;
+                blockDataTextBox.ScrollToCaret();
             }
         }
 
         // 跟踪修饰键状态
         private void TrackModifierKeys(WindowsApi.RAWKEYBOARD keyboard)
         {
+            bool isKeyDown = (keyboard.Message == 0x0100 || keyboard.Message == 0x0104);
+            bool isKeyUp = (keyboard.Message == 0x0101 || keyboard.Message == 0x0105);
+
+            // 更新修饰键状态
             switch (keyboard.VKey)
             {
                 case 0x10: // Shift
-                    isShiftPressed = (keyboard.Message == 0x0100); // WM_KEYDOWN
+                case 0xA0: // Left Shift
+                case 0xA1: // Right Shift
+                    keyboardState.IsShiftPressed = isKeyDown;
                     break;
                 case 0x11: // Ctrl
-                    isCtrlPressed = (keyboard.Message == 0x0100);
+                case 0xA2: // Left Ctrl
+                case 0xA3: // Right Ctrl
+                    keyboardState.IsCtrlPressed = isKeyDown;
                     break;
                 case 0x12: // Alt
-                    isAltPressed = (keyboard.Message == 0x0100);
+                case 0xA4: // Left Menu
+                case 0xA5: // Right Menu
+                    keyboardState.IsAltPressed = isKeyDown;
                     break;
             }
+
+            // 跟踪按下的键
+            if (isKeyDown)
+            {
+                keyboardState.PressedKeys.Add(keyboard.VKey);
+            }
+            else if (isKeyUp)
+            {
+                keyboardState.PressedKeys.Remove(keyboard.VKey);
+            }
+        }
+
+        private string GetDisplayCharacter(WindowsApi.RAWKEYBOARD keyboard)
+        {
+            // 基于键盘状态和按键生成要显示的字符
+            if (virtualKeyMap.ContainsKey(keyboard.VKey))
+            {
+                return virtualKeyMap[keyboard.VKey];
+            }
+
+            // 尝试获取实际字符
+            string charResult = GetCharFromVirtualKey(keyboard.VKey);
+            if (!string.IsNullOrEmpty(charResult))
+            {
+                return charResult;
+            }
+
+            return $"[0x{keyboard.VKey:X4}]";
         }
 
         // 解析按键信息
@@ -660,13 +745,13 @@ namespace HIDTest
             StringBuilder result = new StringBuilder();
 
             // 添加修饰键状态
-            if (isShiftPressed) result.Append("[Shift]");
-            if (isCtrlPressed) result.Append("[Ctrl]");
-            if (isAltPressed) result.Append("[Alt]");
+            if (keyboardState.IsShiftPressed) result.Append("[Shift]");
+            if (keyboardState.IsCtrlPressed) result.Append("[Ctrl]");
+            if (keyboardState.IsAltPressed) result.Append("[Alt]");
 
             // 判断是按下还是释放
-            bool isKeyDown = (keyboard.Message == 0x0100 || keyboard.Message == 0x0104); // WM_KEYDOWN or WM_SYSKEYDOWN
-            bool isKeyUp = (keyboard.Message == 0x0101 || keyboard.Message == 0x0105);   // WM_KEYUP or WM_SYSKEYUP
+            bool isKeyDown = (keyboard.Message == 0x0100 || keyboard.Message == 0x0104);
+            bool isKeyUp = (keyboard.Message == 0x0101 || keyboard.Message == 0x0105);
 
             if (isKeyDown)
             {
@@ -681,30 +766,9 @@ namespace HIDTest
                 result.Append($"消息0x{keyboard.Message:X8} ");
             }
 
-            // 调试输出
-            System.Diagnostics.Debug.WriteLine($"解析按键: VKey=0x{keyboard.VKey:X4}, IsKeyDown={isKeyDown}, IsKeyUp={isKeyUp}");
-
-            // 查找对应的按键名称
-            if (virtualKeyMap.ContainsKey(keyboard.VKey))
-            {
-                result.Append(virtualKeyMap[keyboard.VKey]);
-                System.Diagnostics.Debug.WriteLine($"找到映射键: {virtualKeyMap[keyboard.VKey]}");
-            }
-            else
-            {
-                // 尝试获取字符表示
-                string charRepresentation = GetCharFromVirtualKey(keyboard.VKey);
-                if (!string.IsNullOrEmpty(charRepresentation))
-                {
-                    result.Append($"'{charRepresentation}'");
-                    System.Diagnostics.Debug.WriteLine($"字符表示: '{charRepresentation}'");
-                }
-                else
-                {
-                    result.Append($"未知键 (0x{keyboard.VKey:X4})");
-                    System.Diagnostics.Debug.WriteLine($"未找到映射: VKey=0x{keyboard.VKey:X4}");
-                }
-            }
+            // 获取显示字符
+            string displayChar = GetDisplayCharacter(keyboard);
+            result.Append(displayChar);
 
             return result.ToString();
         }
@@ -789,9 +853,90 @@ namespace HIDTest
         /// <param name="e"></param>
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            // 卸载键盘钩子
+            UninstallKeyboardHook();
+
             updateTimer?.Stop();
             hookManager?.Dispose();
             base.OnFormClosing(e);
+        }
+
+        private void blockButton_Click(object sender, EventArgs e)
+        {
+            isBlockingEnabled = !isBlockingEnabled;
+
+            if (isBlockingEnabled)
+            {
+                blockButton.Text = "停止拦截";
+                resultTextBox.AppendText("键盘拦截功能已启用\r\n");
+                blockDataTextBox.Clear();
+                blockDataTextBox.AppendText("拦截数据开始:\r\n");
+
+                // 安装键盘钩子
+                InstallKeyboardHook();
+            }
+            else
+            {
+                blockButton.Text = "开始拦截";
+                resultTextBox.AppendText("键盘拦截功能已禁用\r\n");
+
+                // 卸载键盘钩子
+                UninstallKeyboardHook();
+            }
+        }
+
+        public class KeyboardState
+        {
+            public bool IsShiftPressed { get; set; }
+            public bool IsCtrlPressed { get; set; }
+            public bool IsAltPressed { get; set; }
+            public HashSet<ushort> PressedKeys { get; set; } = new HashSet<ushort>();
+        }
+
+        private KeyboardState keyboardState = new KeyboardState();
+
+        // 安装键盘钩子
+        private void InstallKeyboardHook()
+        {
+            hookProc = HookCallback;
+            using (Process curProcess = Process.GetCurrentProcess())
+            using (ProcessModule curModule = curProcess.MainModule)
+            {
+                hookId = WindowsApi.SetWindowsHookEx(WindowsApi.WH_KEYBOARD_LL, hookProc,
+                    WindowsApi.GetModuleHandle(curModule.ModuleName), 0);
+            }
+        }
+
+        // 卸载键盘钩子
+        private void UninstallKeyboardHook()
+        {
+            if (hookId != IntPtr.Zero)
+            {
+                WindowsApi.UnhookWindowsHookEx(hookId);
+                hookId = IntPtr.Zero;
+            }
+        }
+
+        // 键盘钩子回调函数
+        private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
+        {
+            if (nCode >= 0 && isBlockingEnabled)
+            {
+                int vkCode = Marshal.ReadInt32(lParam);
+                int scanCode = (Marshal.ReadInt32(lParam, 4) >> 16) & 0xFF;
+                int flags = (Marshal.ReadInt32(lParam, 4) >> 24) & 0xFF;
+
+                // 记录按键信息
+                string keyInfo = $"拦截按键: VKCode=0x{vkCode:X4}, ScanCode=0x{scanCode:X4}";
+                AppendToBlockDataTextBox($"[{DateTime.Now:HH:mm:ss.fff}] {keyInfo}");
+
+                // 阻止按键传递给应用程序
+                // 返回非零值以阻止按键传递
+                return (IntPtr)1;
+            }
+
+            // 传递给下一个钩子
+            return WindowsApi.CallNextHookEx(hookId, nCode, wParam, lParam);
         }
     }
 }
