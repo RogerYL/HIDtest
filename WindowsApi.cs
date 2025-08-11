@@ -110,6 +110,13 @@ namespace HIDTest
         [DllImport("user32.dll", CharSet = CharSet.Auto, SetLastError = true)]
         public static extern IntPtr SetWindowsHookEx(int idHook, LowLevelKeyboardProc lpfn, IntPtr hMod, uint dwThreadId);
 
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern uint GetRawInputDeviceInfo(
+            IntPtr hDevice,
+            uint uiCommand,
+            IntPtr pData,
+            ref uint pcbSize);
+
         #endregion
 
         #region HID Constants
@@ -124,6 +131,7 @@ namespace HIDTest
         public const uint FILE_ATTRIBUTE_NORMAL = 0x80;
         public const uint PROCESS_QUERY_INFORMATION = 0x0400;
         public const uint PROCESS_VM_READ = 0x0010;
+        public const uint RIDI_DEVICENAME = 0x20000007;
 
         #endregion
 

@@ -11,6 +11,7 @@ using System.Security.Principal;
 using System.Runtime.InteropServices;
 using System.IO;
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 
 namespace HIDTest
 {
@@ -18,87 +19,30 @@ namespace HIDTest
     {
         private HidDeviceHookManager hookManager;
         private Timer updateTimer;
-        private DeviceDataReader currentDataReader = null;
         private bool isRawInputRegistered = false;
         private bool isBlockingEnabled = false;
+        private bool isListeningEnabled = false;
         private IntPtr hookId = IntPtr.Zero;
         private WindowsApi.LowLevelKeyboardProc hookProc;
 
         private Dictionary<ushort, string> virtualKeyMap = new Dictionary<ushort, string>
         {
-            // 字母键 (A-Z)
-            { 0x41, "A" }, { 0x42, "B" }, { 0x43, "C" }, { 0x44, "D" }, { 0x45, "E" },
-            { 0x46, "F" }, { 0x47, "G" }, { 0x48, "H" }, { 0x49, "I" }, { 0x4A, "J" },
-            { 0x4B, "K" }, { 0x4C, "L" }, { 0x4D, "M" }, { 0x4E, "N" }, { 0x4F, "O" },
-            { 0x50, "P" }, { 0x51, "Q" }, { 0x52, "R" }, { 0x53, "S" }, { 0x54, "T" },
-            { 0x55, "U" }, { 0x56, "V" }, { 0x57, "W" }, { 0x58, "X" }, { 0x59, "Y" },
-            { 0x5A, "Z" },
-    
             // 数字键 (0-9)
             { 0x30, "0" }, { 0x31, "1" }, { 0x32, "2" }, { 0x33, "3" }, { 0x34, "4" },
             { 0x35, "5" }, { 0x36, "6" }, { 0x37, "7" }, { 0x38, "8" }, { 0x39, "9" },
     
-            // 功能键 (F1-F24)
-            { 0x70, "F1" }, { 0x71, "F2" }, { 0x72, "F3" }, { 0x73, "F4" }, { 0x74, "F5" },
-            { 0x75, "F6" }, { 0x76, "F7" }, { 0x77, "F8" }, { 0x78, "F9" }, { 0x79, "F10" },
-            { 0x7A, "F11" }, { 0x7B, "F12" }, { 0x7C, "F13" }, { 0x7D, "F14" }, { 0x7E, "F15" },
-            { 0x7F, "F16" }, { 0x80, "F17" }, { 0x81, "F18" }, { 0x82, "F19" }, { 0x83, "F20" },
-            { 0x84, "F21" }, { 0x85, "F22" }, { 0x86, "F23" }, { 0x87, "F24" },
+            // 空格键
+            { 0x20, " " },
     
-            // 控制键
-            { 0x08, "Backspace" }, { 0x09, "Tab" }, { 0x0C, "Clear" }, { 0x0D, "Enter" },
-            { 0x10, "Shift" }, { 0x11, "Ctrl" }, { 0x12, "Alt" }, { 0x13, "Pause" }, { 0x1B, "Escape" },
+            // 回车键
+            { 0x0D, "Enter" },
     
-            // IME键
-            { 0x15, "Kana" }, { 0x17, "Junja" }, { 0x18, "Final" }, { 0x19, "Hanja" }, { 0x1C, "Convert" },
-            { 0x1D, "NonConvert" }, { 0x1E, "Accept" }, { 0x1F, "ModeChange" },
+            // 可选：小数点键
+            { 0xBE, "." },
     
-            // 空格和页面控制键
-            { 0x20, "Space" }, { 0x21, "Page Up" }, { 0x22, "Page Down" }, { 0x23, "End" },
-            { 0x24, "Home" }, { 0x25, "Left" }, { 0x26, "Up" }, { 0x27, "Right" }, { 0x28, "Down" },
-            { 0x29, "Select" }, { 0x2A, "Print" }, { 0x2B, "Execute" }, { 0x2C, "Snapshot" },
-            { 0x2D, "Insert" }, { 0x2E, "Delete" }, { 0x2F, "Help" },
-    
-            // 左右修饰键
-            { 0xA0, "Left Shift" }, { 0xA1, "Right Shift" }, { 0xA2, "Left Ctrl" }, { 0xA3, "Right Ctrl" },
-            { 0xA4, "Left Menu" }, { 0xA5, "Right Menu" },
-    
-            // 浏览器键
-            { 0xA6, "Browser Back" }, { 0xA7, "Browser Forward" }, { 0xA8, "Browser Refresh" },
-            { 0xA9, "Browser Stop" }, { 0xAA, "Browser Search" }, { 0xAB, "Browser Favorites" },
-            { 0xAC, "Browser Home" },
-    
-            // 音量控制键
-            { 0xAD, "Volume Mute" }, { 0xAE, "Volume Down" }, { 0xAF, "Volume Up" },
-    
-            // 媒体键
-            { 0xB0, "Next Track" }, { 0xB1, "Previous Track" }, { 0xB2, "Stop" }, { 0xB3, "Play/Pause" },
-            { 0xB4, "Mail" }, { 0xB5, "Media Select" }, { 0xB6, "App1" }, { 0xB7, "App2" },
-    
-            // 数字键盘
-            { 0x60, "NumPad 0" }, { 0x61, "NumPad 1" }, { 0x62, "NumPad 2" }, { 0x63, "NumPad 3" },
-            { 0x64, "NumPad 4" }, { 0x65, "NumPad 5" }, { 0x66, "NumPad 6" }, { 0x67, "NumPad 7" },
-            { 0x68, "NumPad 8" }, { 0x69, "NumPad 9" }, { 0x6A, "Multiply" }, { 0x6B, "Add" },
-            { 0x6C, "Separator" }, { 0x6D, "Subtract" }, { 0x6E, "Decimal" }, { 0x6F, "Divide" },
-    
-            // 标点符号和其他字符键
-            { 0xBA, "OEM_1" }, { 0xBB, "OEM_Plus" }, { 0xBC, "OEM_Comma" }, { 0xBD, "OEM_Minus" },
-            { 0xBE, "OEM_Period" }, { 0xBF, "OEM_2" }, { 0xC0, "OEM_3" }, { 0xDB, "OEM_4" },
-            { 0xDC, "OEM_5" }, { 0xDD, "OEM_6" }, { 0xDE, "OEM_7" }, { 0xDF, "OEM_8" },
-    
-            // 特殊键
-            { 0xE2, "OEM_102" }, { 0xE5, "Process" }, { 0xE7, "Packet" }, { 0xF6, "Attn" },
-            { 0xF7, "CrSel" }, { 0xF8, "ExSel" }, { 0xF9, "Erase EOF" }, { 0xFA, "Play" },
-            { 0xFB, "Zoom" }, { 0xFE, "PA1" },
-    
-            // 其他常用键
-            { 0x14, "Caps Lock" }, { 0x90, "Num Lock" }, { 0x91, "Scroll Lock" },
-            { 0x5B, "Left Windows" }, { 0x5C, "Right Windows" }, { 0x5D, "Application" },
-            { 0x5F, "Sleep" }
+            // 可选：退格键
+            { 0x08, "Backspace" }
         };
-        private bool isShiftPressed = false;
-        private bool isCtrlPressed = false;
-        private bool isAltPressed = false;
 
         public MainForm()
         {
@@ -113,12 +57,6 @@ namespace HIDTest
             hookManager.DeviceArrived += HookManager_DeviceArrived;
             hookManager.DeviceRemoved += HookManager_DeviceRemoved;
 
-            // 设置定时器定期更新设备列表
-            updateTimer = new Timer();
-            updateTimer.Interval = 2000000; // 每2000秒更新一次
-            updateTimer.Tick += UpdateTimer_Tick;
-            updateTimer.Start();
-
             // 检查是否以管理员权限运行
             CheckAdminRights();
 
@@ -130,11 +68,6 @@ namespace HIDTest
 
             // 显示日志文件位置
             System.Diagnostics.Debug.WriteLine($"日志文件位置: {DeviceHandleRegistry.GetLogPath()}");
-        }
-
-        private void UpdateTimer_Tick(object sender, EventArgs e)
-        {
-            UpdateDeviceList();
         }
 
         private void HookManager_DeviceArrived(object sender, HidDeviceEventArgs e)
@@ -149,9 +82,9 @@ namespace HIDTest
 
             UpdateDeviceList();
 
-            if (devicePathTextBox.Text.Equals(e.DevicePath, StringComparison.OrdinalIgnoreCase))
+            if (VIDTextBox.Text.Equals(e.DevicePath, StringComparison.OrdinalIgnoreCase))
             {
-                resultTextBox.Text = "设备已注册";
+                //resultTextBox.Text = "设备已注册";
                 System.Diagnostics.Debug.WriteLine($"目标设备已到达并注册: {e.DevicePath}");
             }
         }
@@ -209,111 +142,20 @@ namespace HIDTest
                 }
 
                 // 更新所有检测到的设备列表
-                var allPaths = DeviceHandleRegistry.GetAllDetectedPaths();
+                var allPaths = DeviceHandleRegistry.GetAllDetectedPaths(); 
                 allDevicesListBox.Items.Clear();
                 foreach (string devicePath in allPaths)
                 {
                     if (devicePath == "LOG_START") continue; // 跳过日志标记
 
                     IntPtr handle = DeviceHandleRegistry.GetRegisteredHandle(devicePath);
-                    allDevicesListBox.Items.Add($"{devicePath} (句柄: 0x{handle.ToInt64():X})");
+                    //allDevicesListBox.Items.Add($"{devicePath} (句柄: 0x{handle.ToInt64():X})");
+                    allDevicesListBox.Items.Add($"{devicePath}");
                 }
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"更新设备列表时出错: {ex.Message}");
-            }
-        }
-
-        private void GetHandleButton_Click(object sender, EventArgs e)
-        {
-            try
-            {
-                string devicePath = devicePathTextBox.Text.Trim();
-
-                if (string.IsNullOrEmpty(devicePath))
-                {
-                    MessageBox.Show("请输入设备路径", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    return;
-                }
-
-                System.Diagnostics.Debug.WriteLine($"用户点击获取句柄按钮，设备路径: {devicePath}");
-
-                // 获取设备句柄
-                IntPtr handle = DeviceHandleRegistry.GetRegisteredHandle(devicePath);
-
-                if (handle != IntPtr.Zero)
-                {
-                    resultTextBox.Text = $"0x{handle.ToInt64():X}";
-                    MessageBox.Show($"成功获取设备句柄:\n{devicePath}\n\n句柄值: 0x{handle.ToInt64():X}",
-                        "设备句柄", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                }
-                else
-                {
-                    resultTextBox.Text = "设备未注册";
-
-                    // 检查是否在检测到的设备列表中
-                    var allPaths = DeviceHandleRegistry.GetAllDetectedPaths();
-                    bool isDetected = allPaths.Contains(devicePath);
-
-                    if (isDetected)
-                    {
-                        MessageBox.Show("设备已被检测到，但未获取到有效句柄。\n\n" +
-                                      "这可能是因为：\n" +
-                                      "1. 设备权限限制（特别是键盘设备）\n" +
-                                      "2. 设备正被其他程序使用\n" +
-                                      "3. Windows安全策略限制",
-                            "句柄获取失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    }
-                    else
-                    {
-                        // 尝试查找匹配的路径
-                        var matches = new List<string>();
-                        try
-                        {
-                            matches = allPaths.Where(p =>
-                                p.Contains(devicePath.Split('#').Length > 1 ? devicePath.Split('#')[1] : devicePath) ||
-                                p.Contains(devicePath.Length > 4 ? devicePath.Substring(4) : devicePath)).ToList();
-                        }
-                        catch
-                        {
-                            matches = allPaths.Where(p => p.Contains(devicePath)).ToList();
-                        }
-
-                        if (matches.Count > 0)
-                        {
-                            StringBuilder message = new StringBuilder();
-                            message.AppendLine("未找到完全匹配的设备，但找到以下相似设备：");
-                            foreach (string match in matches)
-                            {
-                                IntPtr matchHandle = DeviceHandleRegistry.GetRegisteredHandle(match);
-                                message.AppendLine($"{match} (句柄: 0x{matchHandle.ToInt64():X})");
-                            }
-                            resultTextBox.Text = "设备未找到";
-                            MessageBox.Show(message.ToString(), "设备路径匹配", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                        }
-                        else
-                        {
-                            StringBuilder message = new StringBuilder();
-                            message.AppendLine("设备未在系统中注册。");
-                            message.AppendLine();
-                            message.AppendLine("请检查：");
-                            message.AppendLine("1. 键盘设备是否已连接");
-                            message.AppendLine("2. 设备路径是否正确");
-                            message.AppendLine("3. 是否以管理员权限运行");
-                            message.AppendLine("4. 查看'所有检测到的设备'列表");
-                            message.AppendLine();
-                            message.AppendLine($"日志文件位置: {DeviceHandleRegistry.GetLogPath()}");
-                            message.AppendLine("请查看日志文件获取详细调试信息。");
-
-                            MessageBox.Show(message.ToString(), "设备未注册", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"发生错误: {ex.Message}\n\n详细信息:\n{ex.StackTrace}", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -341,7 +183,7 @@ namespace HIDTest
                 if (bracketIndex > 0)
                 {
                     string devicePath = selectedItem.Substring(0, bracketIndex);
-                    devicePathTextBox.Text = devicePath;
+                    VIDTextBox.Text = devicePath;
                 }
             }
         }
@@ -350,7 +192,7 @@ namespace HIDTest
         {
             if (allDevicesListBox.SelectedIndex >= 0)
             {
-                devicePathTextBox.Text = allDevicesListBox.SelectedItem.ToString();
+                VIDTextBox.Text = allDevicesListBox.SelectedItem.ToString();
             }
         }
 
@@ -426,74 +268,6 @@ namespace HIDTest
             }
         }
 
-        // 更新 startReadingButton_Click 方法
-        private void startReadingButton_Click(object sender, EventArgs e)
-        {
-            try
-            {
-                string devicePath = devicePathTextBox.Text.Trim();
-
-                if (string.IsNullOrEmpty(devicePath))
-                {
-                    MessageBox.Show("请输入设备路径", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    return;
-                }
-
-                // 如果当前正在读取，则停止读取
-                if (startReadingButton.Text == "停止读取")
-                {
-                    // 停止当前的读取操作
-                    if (currentDataReader != null)
-                    {
-                        currentDataReader.StopReading();
-                        currentDataReader = null;
-                    }
-                    startReadingButton.Text = "开始读取";
-                    resultTextBox.AppendText("已停止读取设备数据\r\n");
-                    return;
-                }
-
-                // 开始读取操作
-                startReadingButton.Text = "停止读取";
-                resultTextBox.AppendText($"开始监控输入设备: {devicePath}\r\n");
-
-                // 检查是否是键盘设备
-                bool isKeyboardDevice = devicePath.Contains("vid_046a&pid_01bc");
-                if (isKeyboardDevice)
-                {
-                    resultTextBox.AppendText("检测到键盘设备，将使用Raw Input监控键盘输入\r\n");
-                    if (!isRawInputRegistered)
-                    {
-                        resultTextBox.AppendText("警告: Raw Input未正确注册，键盘输入可能无法捕获\r\n");
-                    }
-                }
-                else
-                {
-                    // 对于非键盘设备，尝试直接读取
-                    IntPtr handle = DeviceHandleRegistry.GetRegisteredHandle(devicePath);
-
-                    if (handle != IntPtr.Zero && handle != (IntPtr)(-1))
-                    {
-                        // 创建并启动数据读取器
-                        currentDataReader = new DeviceDataReader(handle, devicePath, deviceDataTextBox);
-                        currentDataReader.StartReading();
-                        resultTextBox.AppendText($"使用直接读取模式监控设备\r\n");
-                    }
-                    else
-                    {
-                        resultTextBox.AppendText("无法获取设备句柄，将仅使用Raw Input监控\r\n");
-                    }
-                }
-
-                resultTextBox.AppendText("请开始输入以测试...\r\n");
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"发生错误: {ex.Message}", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                startReadingButton.Text = "开始读取"; // 出错时恢复按钮状态
-            }
-        }
-
         // 注册Raw Input设备
         private void RegisterRawInputDevices()
         {
@@ -512,42 +286,58 @@ namespace HIDTest
                 {
                     isRawInputRegistered = true;
                     System.Diagnostics.Debug.WriteLine("Raw Input设备注册成功");
-                    resultTextBox.AppendText("Raw Input设备注册成功\r\n");
+                    LogTextBox.AppendText("Raw Input设备注册成功\r\n");
                 }
                 else
                 {
                     int error = Marshal.GetLastWin32Error();
                     System.Diagnostics.Debug.WriteLine($"Raw Input设备注册失败，错误代码: {error}");
-                    resultTextBox.AppendText($"Raw Input设备注册失败，错误代码: {error}\r\n");
+                    LogTextBox.AppendText($"Raw Input设备注册失败，错误代码: {error}\r\n");
                 }
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"注册Raw Input设备时出错: {ex.Message}");
-                resultTextBox.AppendText($"注册Raw Input设备时出错: {ex.Message}\r\n");
+                LogTextBox.AppendText($"注册Raw Input设备时出错: {ex.Message}\r\n");
             }
         }
 
-        // 修改WndProc方法处理WM_INPUT消息
         protected override void WndProc(ref Message m)
         {
             if (m.Msg == WindowsApi.WM_DEVICECHANGE)
             {
                 System.Diagnostics.Debug.WriteLine($"WndProc 接收 WM_DEVICECHANGE 消息: wParam=0x{m.WParam.ToInt64():X}, lParam=0x{m.LParam.ToInt64():X}");
+                if (isListeningEnabled)
+                {
+                    focusButton.Focus();
+                }
             }
             else if (m.Msg == WindowsApi.WM_INPUT)
             {
                 System.Diagnostics.Debug.WriteLine("WndProc 接收 WM_INPUT 消息");
-                // 处理原始输入消息
-                ProcessRawInput(m.LParam);
-            }
-            else if (m.Msg == WindowsApi.WM_CHAR && isBlockingEnabled)
-            {
-                // 如果启用了拦截并且消息发送到inputTextBox，则阻止字符输入
-                if (m.HWnd == inputTextBox.Handle)
+                // 只有在监听功能启用时才处理WM_INPUT消息
+                if (isListeningEnabled)
                 {
-                    // 不调用base.WndProc(m)来阻止字符显示
-                    return;
+                    focusButton.Focus();
+                    ProcessRawInput(m.LParam);
+                }
+            }
+            else if (m.Msg == WindowsApi.WM_CHAR)
+            {
+                // 如果启用了拦截，阻止字符输入
+                if (isBlockingEnabled)
+                {
+                    // 不管消息发送到哪个控件，都阻止字符输入
+                    if (m.HWnd == inputTextBox.Handle)
+                    {
+                        System.Diagnostics.Debug.WriteLine("成功拦截发送到inputTextBox的WM_CHAR消息");
+                        // 不调用base.WndProc(m)来阻止字符显示
+                        return;
+                    }
+                    else
+                    {
+                        System.Diagnostics.Debug.WriteLine("WM_CHAR消息未发送到inputTextBox");
+                    }
                 }
             }
 
@@ -592,20 +382,24 @@ namespace HIDTest
                             // 直接将整个缓冲区解析为RAWINPUT结构
                             WindowsApi.RAWINPUT raw = Marshal.PtrToStructure<WindowsApi.RAWINPUT>(buffer);
 
-                            if (raw.header.dwType == WindowsApi.RIM_TYPEKEYBOARD)
+                            IntPtr deviceHandle = raw.header.hDevice;
+                            string devicePath = GetDevicePathFromHandle(deviceHandle);
+                            System.Diagnostics.Debug.WriteLine($"输入来自设备句柄: {deviceHandle}, 设备路径: {devicePath}\r\n");
+
+                            if (raw.header.dwType == WindowsApi.RIM_TYPEKEYBOARD && CompareDevicePaths(devicePath))
                             {
                                 // 处理键盘数据
                                 ProcessRawKeyboardData(raw.keyboard);
                             }
                             else
                             {
-                                System.Diagnostics.Debug.WriteLine($"收到非键盘输入: Type={raw.header.dwType}");
+                                LogTextBox.AppendText($"收到非目标键盘输入: Type={raw.header.dwType}\r\n");
                             }
                         }
                         else
                         {
                             int error = Marshal.GetLastWin32Error();
-                            System.Diagnostics.Debug.WriteLine($"GetRawInputData failed with error: {error}");
+                            LogTextBox.AppendText($"GetRawInputData failed with error: {error}\r\n");
                         }
                     }
                     finally
@@ -625,100 +419,249 @@ namespace HIDTest
             }
         }
 
+        private bool CompareDevicePaths(string rawInputPath)
+        {
+            try
+            {
+                // 遍历targetDevicesListBox中的所有项目
+                foreach (var item in targetDevicesListBox.Items)
+                {
+                    string targetDevicePath = item.ToString();
+
+                    // 检查当前设备路径是否与目标设备路径匹配
+                    if (string.Equals(rawInputPath, targetDevicePath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        System.Diagnostics.Debug.WriteLine($"匹配到目标设备: {rawInputPath}");
+                        return true;
+                    }
+                }
+
+                System.Diagnostics.Debug.WriteLine($"未在目标设备列表中找到设备: {rawInputPath}");
+                return false;
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"比较设备路径时出错: {ex.Message}");
+                return false;
+            }
+        }
+
+        private string GetDevicePathFromHandle(IntPtr deviceHandle)
+        {
+            uint deviceNameSize = 0;
+
+            // 获取所需缓冲区大小
+            if (WindowsApi.GetRawInputDeviceInfo(deviceHandle, WindowsApi.RIDI_DEVICENAME, IntPtr.Zero, ref deviceNameSize) != 0)
+            {
+                return string.Empty;
+            }
+
+            if (deviceNameSize <= 0) return string.Empty;
+
+            IntPtr buffer = Marshal.AllocHGlobal((int)deviceNameSize);
+            try
+            {
+                // 获取设备名称
+                uint result = WindowsApi.GetRawInputDeviceInfo(deviceHandle, WindowsApi.RIDI_DEVICENAME, buffer, ref deviceNameSize);
+
+                if (result > 0)
+                {
+                    // 使用ANSI方式解析（对于设备路径这是正确的）
+                    string devicePath = Marshal.PtrToStringAnsi(buffer);
+                    return devicePath?.TrimEnd('\0') ?? string.Empty;
+                }
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+
+            return string.Empty;
+        }
+
+        private HashSet<ushort> pressedKeys = new HashSet<ushort>();
+
         private void ProcessRawKeyboardData(WindowsApi.RAWKEYBOARD keyboard)
         {
             // 添加详细的调试输出
             System.Diagnostics.Debug.WriteLine($"收到键盘输入: MakeCode=0x{keyboard.MakeCode:X4}, VKey=0x{keyboard.VKey:X4}, Message=0x{keyboard.Message:X8}, Flags=0x{keyboard.Flags:X4}");
 
-            // 只在开始读取时显示数据
-            if (startReadingButton.Text == "停止读取")
-            {
-                // 跟踪修饰键状态
-                TrackModifierKeys(keyboard);
+            // 只在按键按下时处理，避免重复记录
+            bool isKeyDown = (keyboard.Message == WindowsApi.WM_KEYDOWN || keyboard.Message == WindowsApi.WM_SYSKEYDOWN);
+            bool isKeyUp = (keyboard.Message == WindowsApi.WM_KEYUP || keyboard.Message == WindowsApi.WM_SYSKEYUP);
 
-                // 解析按键信息
-                string keyInfo = ParseKeyInfo(keyboard);
-
-                // 显示原始数据和解析结果
-                StringBuilder sb = new StringBuilder();
-                sb.Append($"[{DateTime.Now:HH:mm:ss.fff}] ");
-                sb.Append($"原始: MakeCode=0x{keyboard.MakeCode:X4}, VKey=0x{keyboard.VKey:X4}, ");
-                sb.Append($"解析: {keyInfo}");
-
-                // 如果启用了拦截功能，将数据发送到blockDataTextBox
-                if (isBlockingEnabled)
-                {
-                    AppendToBlockDataTextBox(sb.ToString());
-
-                    // 阻止按键传递到其他应用程序（需要更复杂的实现）
-                    // 这里我们只是在UI层面进行重定向显示
-                }
-                else
-                {
-                    // 正常显示到deviceDataTextBox
-                    AppendToDeviceDataTextBox(sb.ToString());
-                }
-
-                // 如果启用了拦截功能，尝试阻止原始按键输入
-                if (isBlockingEnabled)
-                {
-                    // 注意：完全阻止系统级键盘输入需要更复杂的实现
-                    // 这里我们只实现显示层面的重定向
-                }
-            }
-        }
-
-        // 安全地向拦截数据TextBox添加文本
-        private void AppendToBlockDataTextBox(string text)
-        {
-            if (blockDataTextBox.InvokeRequired)
-            {
-                blockDataTextBox.Invoke(new Action<string>(AppendToBlockDataTextBox), text);
-            }
-            else
-            {
-                blockDataTextBox.AppendText(text + Environment.NewLine);
-                // 自动滚动到最后一行
-                blockDataTextBox.SelectionStart = blockDataTextBox.Text.Length;
-                blockDataTextBox.ScrollToCaret();
-            }
-        }
-
-        // 跟踪修饰键状态
-        private void TrackModifierKeys(WindowsApi.RAWKEYBOARD keyboard)
-        {
-            bool isKeyDown = (keyboard.Message == 0x0100 || keyboard.Message == 0x0104);
-            bool isKeyUp = (keyboard.Message == 0x0101 || keyboard.Message == 0x0105);
-
-            // 更新修饰键状态
-            switch (keyboard.VKey)
-            {
-                case 0x10: // Shift
-                case 0xA0: // Left Shift
-                case 0xA1: // Right Shift
-                    keyboardState.IsShiftPressed = isKeyDown;
-                    break;
-                case 0x11: // Ctrl
-                case 0xA2: // Left Ctrl
-                case 0xA3: // Right Ctrl
-                    keyboardState.IsCtrlPressed = isKeyDown;
-                    break;
-                case 0x12: // Alt
-                case 0xA4: // Left Menu
-                case 0xA5: // Right Menu
-                    keyboardState.IsAltPressed = isKeyDown;
-                    break;
-            }
-
-            // 跟踪按下的键
+            // 更新按键状态
             if (isKeyDown)
             {
-                keyboardState.PressedKeys.Add(keyboard.VKey);
+                // 如果按键已经按下，则忽略（避免重复处理）
+                if (pressedKeys.Contains(keyboard.VKey))
+                {
+                    return;
+                }
+
+                // 记录按键已按下
+                pressedKeys.Add(keyboard.VKey);
             }
             else if (isKeyUp)
             {
-                keyboardState.PressedKeys.Remove(keyboard.VKey);
+                // 移除按键状态
+                pressedKeys.Remove(keyboard.VKey);
             }
+
+            // 只在按键按下时处理字符
+            if (isKeyDown)
+            {
+                // 直接获取显示字符
+                string displayChar = GetDisplayCharacter(keyboard);
+
+                // 如果是可识别的字符，则记录到日志中
+                if (!string.IsNullOrEmpty(displayChar) && displayChar != $"[0x{keyboard.VKey:X4}]")
+                {
+                    // 显示原始数据和解析结果
+                    StringBuilder sb = new StringBuilder();
+                    sb.Append($"[{DateTime.Now:HH:mm:ss.fff}] ");
+                    sb.Append(displayChar);
+
+                    if (isBlockingEnabled)
+                    {
+                        // 如果启用了拦截功能，将数据发送到blockDataTextBox
+                        AppendToBlockDataTextBox(sb.ToString());
+                        // 在拦截模式下，清空inputTextBox中的数据
+                        ClearInputTextBox();
+                    }
+                    else
+                    {
+                        // 处理输入到inputTextBox的逻辑
+                        ProcessInputToTextBox(displayChar);
+                        AppendToDeviceDataTextBox(sb.ToString());
+                    }
+                }
+            }
+        }
+
+        private void AppendToBlockDataTextBox(string text)
+        {
+            if (blockDataLogTextBox.InvokeRequired)
+            {
+                blockDataLogTextBox.Invoke(new Action<string>(AppendToBlockDataTextBox), text);
+            }
+            else
+            {
+                blockDataLogTextBox.AppendText(text + Environment.NewLine);
+                // 自动滚动到最后一行
+                blockDataLogTextBox.SelectionStart = blockDataLogTextBox.Text.Length;
+                blockDataLogTextBox.ScrollToCaret();
+            }
+        }
+
+        private void AppendToDeviceDataTextBox(string text)
+        {
+            if (LogTextBox.InvokeRequired)
+            {
+                LogTextBox.Invoke(new Action<string>(AppendToDeviceDataTextBox), text);
+            }
+            else
+            {
+                LogTextBox.AppendText(text + Environment.NewLine);
+                // 自动滚动到最后一行
+                LogTextBox.SelectionStart = LogTextBox.Text.Length;
+                LogTextBox.ScrollToCaret();
+            }
+        }
+
+        private StringBuilder inputBuffer = new StringBuilder();
+        private void ProcessInputToTextBox(string character)
+        {
+            if (inputTextBox.InvokeRequired)
+            {
+                inputTextBox.Invoke(new Action<string>(ProcessInputToTextBox), character);
+            }
+            else
+            {
+                // 只处理数字、小数点和空格字符
+                if (character == " " || character == "." || (character.Length == 1 && char.IsDigit(character[0])))
+                {
+                    inputBuffer.Append(character);
+                }
+                else if (character == "Enter")
+                {
+                    // 当按下回车键时，检查缓冲区是否符合"空格数字回车"的模式
+                    string bufferContent = inputBuffer.ToString();
+
+                    // 检查是否以空格开头
+                    if (bufferContent.StartsWith(" ") && bufferContent.Length > 1)
+                    {
+                        // 提取空格后的数据部分
+                        string dataPart = bufferContent.Substring(1);
+
+                        // 验证数据部分是否为有效的数字格式（可选小数点）
+                        if (IsValidNumericFormat(dataPart))
+                        {
+                            // 清空inputTextBox中的前一次输入
+                            inputTextBox.Clear();
+                            // 添加新的输入（只有数据部分）
+                            inputTextBox.AppendText(dataPart + Environment.NewLine);
+                        }
+                    }
+
+                    // 清空缓冲区
+                    inputBuffer.Clear();
+                }
+                else if (character == "Backspace")
+                {
+                    // 处理退格键
+                    if (inputBuffer.Length > 0)
+                    {
+                        inputBuffer.Remove(inputBuffer.Length - 1, 1);
+                    }
+                }
+
+                // 自动滚动到最后一行
+                inputTextBox.SelectionStart = inputTextBox.Text.Length;
+                inputTextBox.ScrollToCaret();
+            }
+        }
+
+        // 安全地清空inputTextBox
+        private void ClearInputTextBox()
+        {
+            if (inputTextBox.InvokeRequired)
+            {
+                inputTextBox.Invoke(new Action(ClearInputTextBox));
+            }
+            else
+            {
+                inputTextBox.Clear();
+                // 自动滚动到最后一行
+                inputTextBox.SelectionStart = inputTextBox.Text.Length;
+                inputTextBox.ScrollToCaret();
+            }
+        }
+
+        // 验证是否为有效的数字格式（包括小数点）
+        private bool IsValidNumericFormat(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+                return false;
+
+            // 检查是否只包含数字和最多一个小数点
+            int dotCount = 0;
+            foreach (char c in text)
+            {
+                if (c == '.')
+                {
+                    dotCount++;
+                    if (dotCount > 1)
+                        return false; // 多于一个小数点
+                }
+                else if (!char.IsDigit(c))
+                {
+                    return false; // 包含非数字和非小数点字符
+                }
+            }
+
+            // 不能只有小数点
+            return text != ".";
         }
 
         private string GetDisplayCharacter(WindowsApi.RAWKEYBOARD keyboard)
@@ -739,40 +682,6 @@ namespace HIDTest
             return $"[0x{keyboard.VKey:X4}]";
         }
 
-        // 解析按键信息
-        private string ParseKeyInfo(WindowsApi.RAWKEYBOARD keyboard)
-        {
-            StringBuilder result = new StringBuilder();
-
-            // 添加修饰键状态
-            if (keyboardState.IsShiftPressed) result.Append("[Shift]");
-            if (keyboardState.IsCtrlPressed) result.Append("[Ctrl]");
-            if (keyboardState.IsAltPressed) result.Append("[Alt]");
-
-            // 判断是按下还是释放
-            bool isKeyDown = (keyboard.Message == 0x0100 || keyboard.Message == 0x0104);
-            bool isKeyUp = (keyboard.Message == 0x0101 || keyboard.Message == 0x0105);
-
-            if (isKeyDown)
-            {
-                result.Append("按下 ");
-            }
-            else if (isKeyUp)
-            {
-                result.Append("释放 ");
-            }
-            else
-            {
-                result.Append($"消息0x{keyboard.Message:X8} ");
-            }
-
-            // 获取显示字符
-            string displayChar = GetDisplayCharacter(keyboard);
-            result.Append(displayChar);
-
-            return result.ToString();
-        }
-
         // 从虚拟键码获取字符表示
         private string GetCharFromVirtualKey(ushort vKey)
         {
@@ -780,11 +689,6 @@ namespace HIDTest
             {
                 // 使用Windows API获取按键对应的字符
                 byte[] keyboardState = new byte[256];
-
-                // 设置修饰键状态
-                if (isShiftPressed) keyboardState[0x10] = 0x80;
-                if (isCtrlPressed) keyboardState[0x11] = 0x80;
-                if (isAltPressed) keyboardState[0x12] = 0x80;
 
                 StringBuilder sb = new StringBuilder(10);
                 int result = WindowsApi.ToUnicode(
@@ -806,9 +710,6 @@ namespace HIDTest
                 {
                     // 尝试使用ToAscii
                     byte[] keyState = new byte[256];
-                    if (isShiftPressed) keyState[0x10] = 0x80;
-                    if (isCtrlPressed) keyState[0x11] = 0x80;
-                    if (isAltPressed) keyState[0x12] = 0x80;
 
                     byte[] chars = new byte[2];
                     int asciiResult = WindowsApi.ToAscii(vKey, scanCode, keyState, chars, 0);
@@ -829,23 +730,6 @@ namespace HIDTest
 
             return null;
         }
-
-        // 安全地向设备数据TextBox添加文本
-        private void AppendToDeviceDataTextBox(string text)
-        {
-            if (deviceDataTextBox.InvokeRequired)
-            {
-                deviceDataTextBox.Invoke(new Action<string>(AppendToDeviceDataTextBox), text);
-            }
-            else
-            {
-                deviceDataTextBox.AppendText(text + Environment.NewLine);
-                // 自动滚动到最后一行
-                deviceDataTextBox.SelectionStart = deviceDataTextBox.Text.Length;
-                deviceDataTextBox.ScrollToCaret();
-            }
-        }
-
 
         /// <summary>
         /// 窗体关闭时确保释放资源
@@ -868,9 +752,9 @@ namespace HIDTest
             if (isBlockingEnabled)
             {
                 blockButton.Text = "停止拦截";
-                resultTextBox.AppendText("键盘拦截功能已启用\r\n");
-                blockDataTextBox.Clear();
-                blockDataTextBox.AppendText("拦截数据开始:\r\n");
+                LogTextBox.AppendText("键盘拦截功能已启用\r\n");
+                blockDataLogTextBox.Clear();
+                blockDataLogTextBox.AppendText("拦截数据开始:\r\n");
 
                 // 安装键盘钩子
                 InstallKeyboardHook();
@@ -878,7 +762,7 @@ namespace HIDTest
             else
             {
                 blockButton.Text = "开始拦截";
-                resultTextBox.AppendText("键盘拦截功能已禁用\r\n");
+                LogTextBox.AppendText("键盘拦截功能已禁用\r\n");
 
                 // 卸载键盘钩子
                 UninstallKeyboardHook();
@@ -904,6 +788,19 @@ namespace HIDTest
             {
                 hookId = WindowsApi.SetWindowsHookEx(WindowsApi.WH_KEYBOARD_LL, hookProc,
                     WindowsApi.GetModuleHandle(curModule.ModuleName), 0);
+
+                //hookId = WindowsApi.SetWindowsHookEx(WindowsApi.WH_KEYBOARD, hookProc,
+                //    WindowsApi.GetModuleHandle(curModule.ModuleName), 0);
+
+                if (hookId == IntPtr.Zero)
+                {
+                    int error = Marshal.GetLastWin32Error();
+                    System.Diagnostics.Debug.WriteLine($"Hook installation failed: Error {error}");
+                }
+                else
+                {
+                    System.Diagnostics.Debug.WriteLine("Hook installed successfully");
+                }
             }
         }
 
@@ -920,14 +817,19 @@ namespace HIDTest
         // 键盘钩子回调函数
         private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
         {
+            System.Diagnostics.Debug.WriteLine($"HookCallback called: nCode={nCode}, wParam=0x{wParam.ToInt64():X}");
+
             if (nCode >= 0 && isBlockingEnabled)
             {
                 int vkCode = Marshal.ReadInt32(lParam);
                 int scanCode = (Marshal.ReadInt32(lParam, 4) >> 16) & 0xFF;
                 int flags = (Marshal.ReadInt32(lParam, 4) >> 24) & 0xFF;
+                bool isKeyDown = (wParam.ToInt32() == 0x0100); // WM_KEYDOWN
+                bool isKeyUp = (wParam.ToInt32() == 0x0101);   // WM_KEYUP
 
                 // 记录按键信息
-                string keyInfo = $"拦截按键: VKCode=0x{vkCode:X4}, ScanCode=0x{scanCode:X4}";
+                string keyAction = isKeyDown ? "按下" : (isKeyUp ? "释放" : $"未知({wParam.ToInt32():X})");
+                string keyInfo = $"钩子拦截: {keyAction} VKCode=0x{vkCode:X4}, ScanCode=0x{scanCode:X4}";
                 AppendToBlockDataTextBox($"[{DateTime.Now:HH:mm:ss.fff}] {keyInfo}");
 
                 // 阻止按键传递给应用程序
@@ -937,6 +839,154 @@ namespace HIDTest
 
             // 传递给下一个钩子
             return WindowsApi.CallNextHookEx(hookId, nCode, wParam, lParam);
+        }
+
+        private void refreshListButton_Click(object sender, EventArgs e)
+        {
+            UpdateDeviceList();
+        }
+
+        private void getDevicePathButton_Click(object sender, EventArgs e)
+        {
+            try
+            {
+                // 清空之前的结果
+                targetDevicesListBox.Items.Clear();
+
+                // 获取用户输入的VID和PID
+                string targetVid = VIDTextBox.Text.Trim();
+                string targetPid = PIDTextBox.Text.Trim();
+
+                // 验证输入
+                if (string.IsNullOrEmpty(targetVid) || string.IsNullOrEmpty(targetPid))
+                {
+                    MessageBox.Show("请输入VID和PID", "错误", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    LogTextBox.AppendText($"[{DateTime.Now:HH:mm:ss}] 错误: 请输入VID和PID\r\n");
+                    return;
+                }
+
+                // 清理输入，移除可能的前缀
+                if (targetVid.StartsWith("VID_", StringComparison.OrdinalIgnoreCase))
+                {
+                    targetVid = targetVid.Substring(4);
+                }
+
+                if (targetPid.StartsWith("PID_", StringComparison.OrdinalIgnoreCase))
+                {
+                    targetPid = targetPid.Substring(4);
+                }
+
+                LogTextBox.AppendText($"[{DateTime.Now:HH:mm:ss}] 开始查找设备: VID={targetVid}, PID={targetPid}\r\n");
+
+                // 在所有设备列表中查找所有匹配的设备
+                List<string> matchedDevicePaths = FindAllDevicesByVidPid(targetVid, targetPid);
+
+                if (matchedDevicePaths.Count > 0)
+                {
+                    // 将找到的设备添加到targetDevicesListBox中（无论多少个）
+                    foreach (string path in matchedDevicePaths)
+                    {
+                        targetDevicesListBox.Items.Add(path);
+                    }
+
+                    LogTextBox.AppendText($"[{DateTime.Now:HH:mm:ss}] 找到 {matchedDevicePaths.Count} 个匹配设备\r\n");
+
+                    // 默认选择第一个设备
+                    //devicePathTextBox.Text = matchedDevicePaths[0];
+                    LogTextBox.AppendText($"[{DateTime.Now:HH:mm:ss}] 第一个设备已设置: {matchedDevicePaths[0]}\r\n");
+
+                    string message = $"找到 {matchedDevicePaths.Count} 个匹配的设备。\n\n";
+                    message += "设备列表已更新到目标设备列表框中。\n";
+                    message += "第一个设备已设置到设备路径框中。";
+
+                    MessageBox.Show(message, "查找成功", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                else
+                {
+                    LogTextBox.AppendText($"[{DateTime.Now:HH:mm:ss}] 未找到匹配VID={targetVid}和PID={targetPid}的设备\r\n");
+
+                    MessageBox.Show($"未找到匹配的设备。\n\n" +
+                                  $"查找条件:\n" +
+                                  $"VID: {targetVid}\n" +
+                                  $"PID: {targetPid}\n\n" +
+                                  $"请检查输入是否正确，或查看'所有检测到的设备'列表确认设备是否存在。",
+                        "查找失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+            catch (Exception ex)
+            {
+                string errorMsg = $"查找设备时发生错误: {ex.Message}";
+                LogTextBox.AppendText($"[{DateTime.Now:HH:mm:ss}] {errorMsg}\r\n");
+                MessageBox.Show(errorMsg, "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private List<string> FindAllDevicesByVidPid(string targetVid, string targetPid)
+        {
+            List<string> matchedDevices = new List<string>();
+
+            try
+            {
+                // 构建搜索模式
+                string vidPattern = $"vid_{targetVid}";
+                string pidPattern = $"pid_{targetPid}";
+
+                LogTextBox.AppendText($"[{DateTime.Now:HH:mm:ss}] 在 {allDevicesListBox.Items.Count} 个设备中搜索...\r\n");
+
+                // 遍历所有设备列表
+                foreach (var item in allDevicesListBox.Items)
+                {
+                    string deviceEntry = item.ToString();
+
+                    // 使用正则表达式检查是否匹配
+                    if (IsDeviceMatch(deviceEntry, vidPattern, pidPattern))
+                    {
+                        matchedDevices.Add(deviceEntry);
+                        LogTextBox.AppendText($"[{DateTime.Now:HH:mm:ss}] 找到匹配设备: {deviceEntry}\r\n");
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                LogTextBox.AppendText($"[{DateTime.Now:HH:mm:ss}] 查找设备时出错: {ex.Message}\r\n");
+            }
+
+            return matchedDevices;
+        }
+
+        private bool IsDeviceMatch(string devicePath, string vidPattern, string pidPattern)
+        {
+            try
+            {
+                // 转换为小写进行比较
+                string lowerPath = devicePath.ToLower();
+                string lowerVidPattern = vidPattern.ToLower();
+                string lowerPidPattern = pidPattern.ToLower();
+
+                // 检查是否同时包含VID和PID
+                bool isMatch = lowerPath.Contains(lowerVidPattern) && lowerPath.Contains(lowerPidPattern);
+                return isMatch;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private void listenerButton_Click(object sender, EventArgs e)
+        {
+            isListeningEnabled = !isListeningEnabled;
+
+            if (isListeningEnabled)
+            {
+                listenerButton.Text = "停止监听";
+                LogTextBox.AppendText("Raw Input监听功能已启用\r\n");
+            }
+            else
+            {
+                listenerButton.Text = "开始监听";
+                LogTextBox.AppendText("Raw Input监听功能已禁用\r\n");
+            }
         }
     }
 }
