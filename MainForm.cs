@@ -12,6 +12,7 @@ using System.Runtime.InteropServices;
 using System.IO;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using static System.Windows.Forms.VisualStyles.VisualStyleElement;
 
 namespace HIDTest
 {
@@ -138,7 +139,7 @@ namespace HIDTest
 
                     IntPtr handle = DeviceHandleRegistry.GetRegisteredHandle(devicePath);
                     DateTime lastDetected = DeviceHandleRegistry.GetDeviceLastDetected(devicePath);
-                    registeredDevicesListBox.Items.Add($"{devicePath} (句柄: 0x{handle.ToInt64():X}) [{lastDetected:HH:mm:ss}]");
+                    registeredDevicesListBox.Items.Add($"{devicePath.ToLower()} (句柄: 0x{handle.ToInt64():X}) [{lastDetected:HH:mm:ss}]");
                 }
 
                 // 更新所有检测到的设备列表
@@ -150,7 +151,7 @@ namespace HIDTest
 
                     IntPtr handle = DeviceHandleRegistry.GetRegisteredHandle(devicePath);
                     //allDevicesListBox.Items.Add($"{devicePath} (句柄: 0x{handle.ToInt64():X})");
-                    allDevicesListBox.Items.Add($"{devicePath}");
+                    allDevicesListBox.Items.Add($"{devicePath.ToLower()}");
                 }
             }
             catch (Exception ex)
@@ -928,18 +929,25 @@ namespace HIDTest
             try
             {
                 // 构建搜索模式
-                string vidPattern = $"vid_{targetVid}";
-                string pidPattern = $"pid_{targetPid}";
+                string vidPattern1 = $"vid_{targetVid}";
+                string pidPattern1 = $"pid_{targetPid}";
+                string vidPattern2 = $"VID&{targetVid}";     // 格式: VID&021345
+                string pidPattern2 = $"PID&{targetPid}";     // 格式: PID&022c
 
                 LogTextBox.AppendText($"[{DateTime.Now:HH:mm:ss}] 在 {allDevicesListBox.Items.Count} 个设备中搜索...\r\n");
 
                 // 遍历所有设备列表
                 foreach (var item in allDevicesListBox.Items)
                 {
-                    string deviceEntry = item.ToString();
+                    string deviceEntry = item.ToString().ToLower();
 
-                    // 使用正则表达式检查是否匹配
-                    if (IsDeviceMatch(deviceEntry, vidPattern, pidPattern))
+                    // 检查是否匹配任一格式
+                    bool matchesFormat1 = deviceEntry.Contains(vidPattern1.ToLower()) &&
+                                          deviceEntry.Contains(pidPattern1.ToLower());
+                    bool matchesFormat2 = deviceEntry.Contains(vidPattern2.ToLower()) &&
+                                          deviceEntry.Contains(pidPattern2.ToLower());
+
+                    if (matchesFormat1 || matchesFormat2)
                     {
                         matchedDevices.Add(deviceEntry);
                         LogTextBox.AppendText($"[{DateTime.Now:HH:mm:ss}] 找到匹配设备: {deviceEntry}\r\n");
@@ -952,25 +960,6 @@ namespace HIDTest
             }
 
             return matchedDevices;
-        }
-
-        private bool IsDeviceMatch(string devicePath, string vidPattern, string pidPattern)
-        {
-            try
-            {
-                // 转换为小写进行比较
-                string lowerPath = devicePath.ToLower();
-                string lowerVidPattern = vidPattern.ToLower();
-                string lowerPidPattern = pidPattern.ToLower();
-
-                // 检查是否同时包含VID和PID
-                bool isMatch = lowerPath.Contains(lowerVidPattern) && lowerPath.Contains(lowerPidPattern);
-                return isMatch;
-            }
-            catch
-            {
-                return false;
-            }
         }
 
         private void listenerButton_Click(object sender, EventArgs e)

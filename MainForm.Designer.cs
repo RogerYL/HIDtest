@@ -72,7 +72,7 @@
             this.VIDTextBox.Name = "VIDTextBox";
             this.VIDTextBox.Size = new System.Drawing.Size(100, 21);
             this.VIDTextBox.TabIndex = 1;
-            this.VIDTextBox.Text = "0E8F";
+            this.VIDTextBox.Text = "021345";
             // 
             // getDevicePathButton
             // 
@@ -250,7 +250,7 @@
             this.PIDTextBox.Name = "PIDTextBox";
             this.PIDTextBox.Size = new System.Drawing.Size(100, 21);
             this.PIDTextBox.TabIndex = 18;
-            this.PIDTextBox.Text = "00FB";
+            this.PIDTextBox.Text = "022c";
             // 
             // label3
             // 
